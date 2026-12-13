@@ -28,3 +28,7 @@ mail-vue/dist
 git-tools.js
 /
 mail-vue/
+
+mail-worker/
+.github/
+doc/
