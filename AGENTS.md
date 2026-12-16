@@ -8,5 +8,5 @@ Extends global `~/.pi/agent/AGENTS.md`.
 
 ## Repo Boundaries
 - Active apps: `mail-react/` (frontend) and `worker/` (backend), orchestrated from root `./` (`package.json`, `wrangler.jsonc`, `docker-compose.yml`).
-- Ignored upstream reference dirs (`mail-vue/`, `mail-worker/`, `doc/`, `.github/`): read-only reference; never pull from upstream.
+- **Upstream reference bound to `/home/inadio/personals/cloud-mail-reference`**: the `maillab/cloud-mail` reference (`mail-vue/`, `mail-worker/`, `doc/`, `.github/`) is checked out there (Git branch `upstream-main`), NOT in this worktree. Any upstream lookup MUST go to `/home/inadio/personals/cloud-mail-reference`. Read-only reference; never pull from upstream and never push it to `origin`.
 - `wrangler.jsonc` is gitignored (local/deploy secrets); keep `wrangler.example.jsonc` in sync for non-secret structure.
