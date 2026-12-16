@@ -16,6 +16,19 @@ export function cvtR2Url(key?: string | null): string {
 	return `${base}/${path}`;
 }
 
+export function formatBytes(bytes?: number): string {
+	if (!bytes || bytes <= 0) return "0 B";
+	const units = ["B", "KB", "MB", "GB"];
+	let value = bytes;
+	let unit = 0;
+	while (value >= 1024 && unit < units.length - 1) {
+		value /= 1024;
+		unit++;
+	}
+	const rounded = Number.isInteger(value) ? value : Math.round(value * 10) / 10;
+	return `${rounded} ${units[unit]}`;
+}
+
 export function formatInitials(text?: string | null): string {
 	if (!text) return "?";
 	return text.trim().charAt(0).toUpperCase() || "?";

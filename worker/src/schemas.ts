@@ -59,7 +59,16 @@ export const sendEmailSchema = Schema.Struct({
   messageId: Schema.optional(Schema.String),
   emailId: Schema.optional(Schema.Number),
   manyType: Schema.optional(Schema.String),
-  attachments: Schema.optional(Schema.Array(Schema.Unknown)),
+  attachments: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        content: Schema.String,
+        filename: Schema.String,
+        type: Schema.optional(Schema.String),
+        size: Schema.optional(Schema.Number)
+      })
+    )
+  ),
   imageDataList: Schema.optional(Schema.Array(Schema.Unknown))
 })
 

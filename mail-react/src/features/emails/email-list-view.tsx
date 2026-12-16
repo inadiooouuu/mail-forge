@@ -1,65 +1,30 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import dayjs from "dayjs";
-import {
-	ChevronLeft,
-	ChevronRight,
-	MailOpen,
-	RefreshCw,
-	Search,
-	Star,
-	Trash2,
-	X,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { emailDelete, emailList, emailRead } from "@/entities/emails";
 import { starAdd, starCancel, starList } from "@/entities/stars";
 import { useAccountStore } from "@/shared/hooks/use-account";
 import { useEmailStore } from "@/shared/hooks/use-email-store";
-import { useT } from "@/shared/lib/i18n";
-import { cn, formatInitials, recipientLabel } from "@/shared/lib/utils";
-import { inboxWs } from "@/shared/lib/ws-client";
+import { useUiStore } from "@/shared/hooks/use-ui";
 import type { Email } from "@/shared/types/models";
-import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
-import { BasePageLayout } from "@/widgets/base-page-layout";
+import { MailDetailPanel } from "./components/mail-detail-panel";
+import { MailListPanel } from "./components/mail-list-panel";
 
 interface EmailListViewProps {
 	mailbox: "inbox" | "sent" | "starred";
 }
 
-const PAGE_SIZE = 10;
-
-const AVATAR_TONES = [
-	"bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300",
-	"bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
-	"bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-	"bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-	"bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
-];
-
-function avatarTone(seed: string) {
-	let hash = 0;
-	for (let i = 0; i < seed.length; i++) hash = (hash + seed.charCodeAt(i)) | 0;
-	return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
-}
-
 export function EmailListView({ mailbox }: EmailListViewProps) {
-	const t = useT();
-	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 	const currentAccountId = useAccountStore((s) => s.currentAccountId);
 	const currentAccount = useAccountStore((s) => s.currentAccount);
 	const searchParams = useEmailStore((s) => s.searchParams);
 	const setSearchParams = useEmailStore((s) => s.setSearchParams);
-	const resetSearchParams = useEmailStore((s) => s.resetSearchParams);
-	const setContentData = useEmailStore((s) => s.setContentData);
 	const applyFullList = useEmailStore((s) => s.applyFullList);
-	const toContentEmail = useEmailStore((s) => s.toContentEmail);
+	const detailMap = useEmailStore((s) => s.detailMap);
 	const markDetailRead = useEmailStore((s) => s.markDetailRead);
+	const openComposer = useUiStore((s) => s.openComposer);
 
-	const [selectedIds, setSelectedIds] = useState<number[]>([]);
-	const [page, setPage] = useState(1);
+	const [selectedId, setSelectedId] = useState<number | null>(null);
 	const [searchText, setSearchText] = useState(searchParams.text);
 
 	const queryKey = [
@@ -108,11 +73,29 @@ export function EmailListView({ mailbox }: EmailListViewProps) {
 		},
 	});
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reset selection and page when mailbox/account/search changes
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset selection when mailbox/account/search changes
 	useEffect(() => {
-		setSelectedIds([]);
-		setPage(1);
+		setSelectedId(null);
 	}, [mailbox, currentAccountId, searchParams]);
+
+	// Auto-select the first row when nothing is selected (or the selection left the list).
+	useEffect(() => {
+		if (list.length === 0) return;
+		if (selectedId === null || !list.some((e) => e.emailId === selectedId)) {
+			setSelectedId(list[0].emailId);
+		}
+	}, [list, selectedId]);
+
+	// Debounced search: push the typed text into the store after a short pause.
+	useEffect(() => {
+		const handle = setTimeout(() => {
+			const next = searchText.trim();
+			if (next !== useEmailStore.getState().searchParams.text) {
+				setSearchParams({ text: next });
+			}
+		}, 300);
+		return () => clearTimeout(handle);
+	}, [searchText, setSearchParams]);
 
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
@@ -125,62 +108,27 @@ export function EmailListView({ mailbox }: EmailListViewProps) {
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, []);
 
-	const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-	const pagedList = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+	const selectedIndex = useMemo(
+		() => list.findIndex((e) => e.emailId === selectedId),
+		[list, selectedId],
+	);
+	const selectedRow: Email | null =
+		selectedIndex >= 0 ? list[selectedIndex] : null;
+	// Prefer the full detail (content + attachments); fall back to the list row while fetching.
+	const detail: Email | null = selectedRow
+		? (detailMap[selectedRow.emailId] ?? selectedRow)
+		: null;
 
-	const toggleSelect = (id: number) => {
-		setSelectedIds((prev) =>
-			prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-		);
-	};
-
-	const toggleSelectAllPage = () => {
-		const pageIds = pagedList.map((e) => e.emailId);
-		const allSelected =
-			pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
-		if (allSelected) {
-			setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
-		} else {
-			setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+	const handleSelect = (id: number) => {
+		setSelectedId(id);
+		const row = list.find((e) => e.emailId === id);
+		if (row && row.unread === 0) {
+			emailRead([id]).catch(() => {});
+			markDetailRead(id);
 		}
 	};
 
-	const handleOpen = (email: Email) => {
-		const resolved = toContentEmail(email);
-		if (email.unread === 0) {
-			emailRead([email.emailId]).catch(() => {});
-			markDetailRead(email.emailId);
-		}
-		setContentData({
-			email: { ...resolved, unread: 1 },
-			delType: "logic",
-			showStar: mailbox !== "sent",
-			showReply: mailbox !== "sent",
-			showUnread: mailbox !== "sent",
-		});
-		navigate({
-			to: "/$mailbox/messages",
-			params: { mailbox },
-		});
-	};
-
-	const handleDeleteSelected = async () => {
-		if (!selectedIds.length) return;
-		await emailDelete(selectedIds);
-		setSelectedIds([]);
-		queryClient.invalidateQueries({ queryKey: ["emails"] });
-	};
-
-	const handleMarkReadSelected = async () => {
-		if (!selectedIds.length) return;
-		await emailRead(selectedIds);
-		for (const id of selectedIds) markDetailRead(id);
-		setSelectedIds([]);
-		queryClient.invalidateQueries({ queryKey: ["emails"] });
-	};
-
-	const handleToggleStar = async (e: React.MouseEvent, email: Email) => {
-		e.stopPropagation();
+	const handleToggleStar = async (email: Email) => {
 		if (email.isStar) {
 			await starCancel(email.emailId);
 		} else {
@@ -189,272 +137,52 @@ export function EmailListView({ mailbox }: EmailListViewProps) {
 		queryClient.invalidateQueries({ queryKey: ["emails"] });
 	};
 
-	const handleSearchSubmit = (e: React.FormEvent) => {
-		e.preventDefault();
-		setSearchParams({ text: searchText.trim() });
+	const handleDelete = async (email: Email) => {
+		const index = list.findIndex((e) => e.emailId === email.emailId);
+		const next = list[index + 1] ?? list[index - 1];
+		await emailDelete([email.emailId]);
+		setSelectedId(next && next.emailId !== email.emailId ? next.emailId : null);
+		queryClient.invalidateQueries({ queryKey: ["emails"] });
 	};
 
-	const title =
-		mailbox === "sent"
-			? t("sent")
-			: mailbox === "starred"
-				? t("starred")
-				: "Messages";
-
-	const subtitle =
-		currentAccount?.email || "Hello! Your conversations start here";
+	const goTo = (offset: number) => {
+		const target = list[selectedIndex + offset];
+		if (target) handleSelect(target.emailId);
+	};
 
 	return (
-		<BasePageLayout title={title} subtitle={subtitle} className="w-full">
-			<div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-				{mailbox !== "starred" && (
-					<form
-						onSubmit={handleSearchSubmit}
-						className="relative hidden sm:block"
-					>
-						<Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" />
-						<input
-							id="mail-search-input"
-							value={searchText}
-							onChange={(e) => setSearchText(e.target.value)}
-							placeholder={t("search")}
-							className="h-9 w-56 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 pl-8 pr-8 text-sm placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-300"
-						/>
-						{searchText && (
-							<button
-								type="button"
-								onClick={() => {
-									setSearchText("");
-									resetSearchParams();
-								}}
-								className="absolute right-2.5 top-2.5 text-zinc-400 hover:text-zinc-600 cursor-pointer"
-							>
-								<X className="h-4 w-4" />
-							</button>
-						)}
-					</form>
-				)}
-
-				<Button
-					variant="outline"
-					size="icon"
-					onClick={() => {
-						refetch();
-						if (mailbox === "inbox") inboxWs.retryNow();
-					}}
-					aria-label="Refresh"
-				>
-					<RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
-				</Button>
+		<div className="flex h-[calc(100svh-4rem-4.5rem)] min-h-[480px] w-full overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950">
+			<div className="flex h-full w-full">
+				<MailListPanel
+					mailbox={mailbox}
+					rows={list}
+					selectedId={selectedId}
+					onSelect={handleSelect}
+					onToggleStar={handleToggleStar}
+					onDelete={handleDelete}
+					searchText={searchText}
+					onSearchChange={setSearchText}
+					onRefresh={() => refetch()}
+					isFetching={isFetching}
+				/>
+				<MailDetailPanel
+					email={detail}
+					mailbox={mailbox}
+					index={selectedIndex}
+					total={list.length}
+					onPrev={() => goTo(-1)}
+					onNext={() => goTo(1)}
+					onToggleStar={() => selectedRow && handleToggleStar(selectedRow)}
+					onDelete={() => selectedRow && handleDelete(selectedRow)}
+					onReply={() =>
+						detail &&
+						openComposer({
+							to: detail.sendEmail,
+							subject: `Re: ${detail.subject}`,
+						})
+					}
+				/>
 			</div>
-
-			{/* Bulk Selection Bar */}
-			{selectedIds.length > 0 && (
-				<div className="mt-4 flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3 py-2 text-xs">
-					<span className="font-medium text-zinc-700 dark:text-zinc-300">
-						{selectedIds.length} selected
-					</span>
-					<div className="ml-auto flex items-center gap-1.5">
-						{mailbox !== "sent" && (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={handleMarkReadSelected}
-							>
-								<MailOpen className="h-3.5 w-3.5" />
-								Mark read
-							</Button>
-						)}
-						<Button
-							variant="outline"
-							size="sm"
-							className="text-red-600 hover:text-red-700"
-							onClick={handleDeleteSelected}
-						>
-							<Trash2 className="h-3.5 w-3.5" />
-							{t("delete")}
-						</Button>
-					</div>
-				</div>
-			)}
-
-			{/* Rounded Table Container */}
-			<div className="mt-6 rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden">
-				<div className="overflow-x-auto">
-					<table className="w-full border-collapse text-left">
-						<thead>
-							<tr className="border-b border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 text-xs font-medium text-zinc-500">
-								<th className="w-10 px-4 py-3">
-									<input
-										type="checkbox"
-										checked={
-											pagedList.length > 0 &&
-											pagedList.every((e) => selectedIds.includes(e.emailId))
-										}
-										onChange={toggleSelectAllPage}
-										className="h-4 w-4 rounded border-zinc-300 cursor-pointer"
-										aria-label="Select all"
-									/>
-								</th>
-								<th className="px-4 py-3 font-medium">Subject</th>
-								<th className="px-4 py-3 font-medium">
-									{mailbox === "sent" ? "To" : "From"}
-								</th>
-								<th className="px-4 py-3 font-medium">Date</th>
-								<th className="px-4 py-3 font-medium">Status</th>
-								{mailbox !== "sent" && (
-									<th className="w-12 px-4 py-3 text-right font-medium" />
-								)}
-							</tr>
-						</thead>
-						<tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-							{pagedList.length === 0 && !isFetching && (
-								<tr>
-									<td
-										colSpan={mailbox === "sent" ? 5 : 6}
-										className="py-16 text-center text-sm text-zinc-400"
-									>
-										{t("noMessagesFound")}
-									</td>
-								</tr>
-							)}
-							{pagedList.map((email) => {
-								const isUnread = mailbox !== "sent" && email.unread === 0;
-								const recipient = recipientLabel(email.recipient);
-								const partyName =
-									mailbox === "sent"
-										? recipient
-										: email.name || email.sendEmail;
-								const partyEmail =
-									mailbox === "sent" ? recipient : email.sendEmail;
-								const statusLabel =
-									mailbox === "sent" ? "Sent" : isUnread ? "Unread" : "Read";
-
-								return (
-									<tr
-										key={email.emailId}
-										onClick={() => handleOpen(email)}
-										className="cursor-pointer transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-900/60"
-									>
-										<td className="px-4 py-3.5">
-											<input
-												type="checkbox"
-												checked={selectedIds.includes(email.emailId)}
-												onChange={() => toggleSelect(email.emailId)}
-												onClick={(e) => e.stopPropagation()}
-												className="h-4 w-4 rounded border-zinc-300 cursor-pointer"
-											/>
-										</td>
-										<td className="px-4 py-3.5 max-w-xs sm:max-w-sm">
-											<div
-												className={cn(
-													"truncate text-sm text-zinc-900 dark:text-zinc-100",
-													isUnread ? "font-semibold" : "font-medium",
-												)}
-											>
-												{email.subject || "(No subject)"}
-											</div>
-											<div className="mt-0.5 truncate text-xs text-zinc-500">
-												{email.text || currentAccount?.email || "—"}
-											</div>
-										</td>
-										<td className="px-4 py-3.5">
-											<div className="flex items-center gap-2.5 min-w-0">
-												<span
-													className={cn(
-														"flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-														avatarTone(partyEmail || partyName || "x"),
-													)}
-												>
-													{formatInitials(partyName || partyEmail)}
-												</span>
-												<div className="min-w-0">
-													<div className="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
-														{partyName}
-													</div>
-													<div className="truncate text-xs text-zinc-500">
-														{partyEmail}
-													</div>
-												</div>
-											</div>
-										</td>
-										<td className="px-4 py-3.5 whitespace-nowrap text-sm font-medium text-zinc-700 dark:text-zinc-300">
-											{dayjs(email.createTime).format("DD MMM YYYY")}
-										</td>
-										<td className="px-4 py-3.5 whitespace-nowrap">
-											<Badge
-												variant="outline"
-												className={cn(
-													isUnread &&
-														"border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300",
-												)}
-											>
-												{statusLabel}
-											</Badge>
-										</td>
-										{mailbox !== "sent" && (
-											<td className="px-4 py-3.5 text-right">
-												<button
-													type="button"
-													onClick={(e) => handleToggleStar(e, email)}
-													className="text-zinc-400 hover:text-amber-500 cursor-pointer"
-													aria-label="Toggle star"
-												>
-													<Star
-														className={cn(
-															"h-4 w-4",
-															email.isStar && "fill-amber-400 text-amber-400",
-														)}
-													/>
-												</button>
-											</td>
-										)}
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
-				</div>
-			</div>
-
-			{/* Centered Pagination */}
-			{totalPages > 1 && (
-				<div className="mt-5 flex items-center justify-center gap-1 text-sm">
-					<button
-						type="button"
-						disabled={page <= 1}
-						onClick={() => setPage((p) => Math.max(1, p - 1))}
-						className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 cursor-pointer"
-						aria-label="Previous page"
-					>
-						<ChevronLeft className="h-4 w-4" />
-					</button>
-					{Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-						<button
-							key={p}
-							type="button"
-							onClick={() => setPage(p)}
-							className={cn(
-								"flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-xs font-medium transition-colors cursor-pointer",
-								p === page
-									? "border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xs"
-									: "text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800",
-							)}
-						>
-							{p}
-						</button>
-					))}
-					<button
-						type="button"
-						disabled={page >= totalPages}
-						onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-						className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 disabled:opacity-40 cursor-pointer"
-						aria-label="Next page"
-					>
-						<ChevronRight className="h-4 w-4" />
-					</button>
-				</div>
-			)}
-		</BasePageLayout>
+		</div>
 	);
 }

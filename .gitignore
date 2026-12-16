@@ -34,3 +34,5 @@ mail-worker/
 .github/
 doc/
 .agents/
+
+.model-ladder/

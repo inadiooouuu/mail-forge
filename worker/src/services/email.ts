@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gt, inArray, lt, lte, ne, or, sql } from 'dr
 import dayjs from 'dayjs'
 import { parseHTML } from 'linkedom'
 import { constant } from '../const/constant'
-import { emailConst, isDel, settingConst, userConst } from '../const/entity-const'
+import { attConst, emailConst, isDel, settingConst, userConst } from '../const/entity-const'
 import { KvConst } from '../const/kv-const'
 import { AppConfig } from '../core/config'
 import { Database } from '../core/database'
@@ -13,6 +13,7 @@ import { KvStore } from '../core/kv'
 import { Mailer } from '../core/mailer'
 import { account, email, star, user } from '../db/schema'
 import { emailUtils } from '../utils/email-utils'
+import { parseSendAttachments } from '../utils/attachments'
 import { accountService } from './account'
 import { attachmentService } from './attachment'
 import { roleService } from './role'
@@ -46,6 +47,12 @@ const emailListColumns = {
   unread: email.unread,
   createTime: email.createTime,
   isDel: email.isDel
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!)
+  return btoa(binary)
 }
 
 function toListText(item: { text?: string | null; content?: string | null }): string {
@@ -280,6 +287,7 @@ export const emailService = {
       bccEmail?: ReadonlyArray<string> | undefined
       sendType?: string | undefined
       messageId?: string | undefined
+      attachments?: ReadonlyArray<{ content: string; filename: string; type?: string | undefined; size?: number | undefined }> | undefined
     },
     userId: number
   ) {
@@ -310,6 +318,12 @@ export const emailService = {
     )
     if (to.length === 0) return yield* new ValidationError({ message: t('emptyEmail') })
     const externalCount = externalTo.length + externalCc.length + externalBcc.length
+
+    const rawAttachmentCount = params.attachments?.length ?? 0
+    const sendAttachments = yield* Effect.promise(() => parseSendAttachments(params.attachments))
+    if (rawAttachmentCount > 10) {
+      return yield* new ValidationError({ message: t('attLimit') })
+    }
 
     const deliveredCount = to.length + cc.length + bcc.length
     if (!isAdmin && roleRow && roleRow.sendCount && Number(userRow.sendCount) + deliveredCount > roleRow.sendCount) {
@@ -382,6 +396,16 @@ export const emailService = {
           ...(params.html ? { html: params.html } : {}),
           ...(params.sendType === 'reply' && params.messageId
             ? { headers: { 'in-reply-to': params.messageId, references: params.messageId } }
+            : {}),
+          ...(sendAttachments.length
+            ? {
+                attachments: sendAttachments.map((a) => ({
+                  filename: a.filename,
+                  content: bytesToBase64(a.content),
+                  type: a.mimeType,
+                  disposition: 'attachment' as const
+                }))
+              }
             : {})
         })
         providerId = res.id
@@ -394,7 +418,16 @@ export const emailService = {
           ...(externalBcc.length ? { bcc: [...externalBcc] } : {}),
           subject: params.subject,
           text: params.text || '',
-          html: params.html || ''
+          html: params.html || '',
+          ...(sendAttachments.length
+            ? {
+                attachments: sendAttachments.map((a) => ({
+                  filename: a.filename,
+                  content: bytesToBase64(a.content),
+                  contentType: a.mimeType
+                }))
+              }
+            : {})
         })
         providerId = res.id
       }
@@ -469,6 +502,22 @@ export const emailService = {
           .returning()
           .get()
       )
+      if (sendAttachments.length > 0 && recipient.accountRow) {
+        yield* attachmentService.saveEmailAttachments(
+          sendAttachments.map((a) => ({
+            key: a.key,
+            filename: a.filename,
+            mimeType: a.mimeType,
+            size: a.size,
+            type: attConst.type.ATT,
+            disposition: 'attachment',
+            content: a.content
+          })),
+          row.userId,
+          row.accountId,
+          row.emailId
+        )
+      }
       yield* Effect.promise(() =>
         notifyNewEmail(config.env, recipient.accountRow?.userId, {
           type: 'email',
@@ -476,6 +525,23 @@ export const emailService = {
           accountId: row.accountId,
           userId: row.userId
         })
+      )
+    }
+
+    if (sendAttachments.length > 0) {
+      yield* attachmentService.saveEmailAttachments(
+        sendAttachments.map((a) => ({
+          key: a.key,
+          filename: a.filename,
+          mimeType: a.mimeType,
+          size: a.size,
+          type: attConst.type.ATT,
+          disposition: 'attachment',
+          content: a.content
+        })),
+        userId,
+        accountRow.accountId,
+        inserted.emailId
       )
     }
 

@@ -57,6 +57,7 @@ export interface Email {
 	isStar?: number;
 	status?: number;
 	attList?: Attachment[];
+	listText?: string;
 }
 
 export interface WebsiteConfig {
