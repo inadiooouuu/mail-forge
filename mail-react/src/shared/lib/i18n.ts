@@ -1,0 +1,48 @@
+const dict = {
+	inbox: "Inbox",
+	sent: "Sent",
+	drafts: "Drafts",
+	starred: "Starred",
+	settings: "Settings",
+	manage: "Manage",
+	analytics: "Analytics",
+	allUsers: "All Users",
+	allMail: "All Mail",
+	permissions: "Permissions",
+	inviteCode: "Invite Code",
+	systemSettings: "System Settings",
+	compose: "Compose",
+	logOut: "Log out",
+	login: "Sign in",
+	register: "Sign up",
+	email: "Email",
+	password: "Password",
+	addAccount: "Add Account",
+	noMessagesFound: "No messages found",
+	search: "Search",
+	delete: "Delete",
+	reply: "Reply",
+	forward: "Forward",
+	save: "Save",
+	cancel: "Cancel",
+	confirm: "Confirm",
+	send: "Send",
+	subject: "Subject",
+	recipient: "To",
+	sendCount: "Send Quota",
+	accountCount: "Accounts",
+	unlimited: "Unlimited",
+	disabled: "Disabled",
+	unauthorized: "Unauthorized",
+	sendBanned: "Banned",
+	sendInternal: "Internal only",
+	daily: "Daily",
+	total: "Total",
+	copySuccess: "Copied to clipboard",
+} as const;
+
+export type I18nKey = keyof typeof dict;
+
+export function useT() {
+	return (key: I18nKey) => dict[key];
+}
