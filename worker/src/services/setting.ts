@@ -16,40 +16,40 @@ import { emailUtils } from '../utils/email-utils'
 import { account } from '../db/schema/accounts'
 
 const DEFAULT_PERMS = [
-  { permId: 1, name: '邮件', permKey: null, pid: 0, type: 1, sort: 1 },
-  { permId: 2, name: '邮件发送', permKey: 'email:send', pid: 1, type: 2, sort: 1 },
-  { permId: 3, name: '邮件删除', permKey: 'email:delete', pid: 1, type: 2, sort: 2 },
-  { permId: 4, name: '邮箱侧栏', permKey: null, pid: 0, type: 1, sort: 2 },
-  { permId: 5, name: '邮箱查看', permKey: 'account:query', pid: 4, type: 2, sort: 1 },
-  { permId: 6, name: '邮箱添加', permKey: 'account:add', pid: 4, type: 2, sort: 2 },
-  { permId: 7, name: '邮箱删除', permKey: 'account:delete', pid: 4, type: 2, sort: 3 },
-  { permId: 8, name: '个人设置', permKey: null, pid: 0, type: 1, sort: 3 },
-  { permId: 9, name: '用户注销', permKey: 'my:delete', pid: 8, type: 2, sort: 1 },
-  { permId: 10, name: '分析页', permKey: null, pid: 0, type: 1, sort: 4 },
-  { permId: 11, name: '数据查看', permKey: 'analysis:query', pid: 10, type: 2, sort: 1 },
-  { permId: 12, name: '用户信息', permKey: null, pid: 0, type: 1, sort: 5 },
-  { permId: 13, name: '用户查看', permKey: 'user:query', pid: 12, type: 2, sort: 1 },
-  { permId: 14, name: '用户添加', permKey: 'user:add', pid: 12, type: 2, sort: 2 },
-  { permId: 15, name: '密码修改', permKey: 'user:set-pwd', pid: 12, type: 2, sort: 3 },
-  { permId: 16, name: '状态修改', permKey: 'user:set-status', pid: 12, type: 2, sort: 4 },
-  { permId: 17, name: '权限修改', permKey: 'user:set-type', pid: 12, type: 2, sort: 5 },
-  { permId: 18, name: '用户删除', permKey: 'user:delete', pid: 12, type: 2, sort: 6 },
-  { permId: 19, name: '发件重置', permKey: 'user:reset-send', pid: 12, type: 2, sort: 7 },
-  { permId: 20, name: '全部邮件', permKey: null, pid: 0, type: 1, sort: 6 },
-  { permId: 21, name: '邮件查看', permKey: 'all-email:query', pid: 20, type: 2, sort: 1 },
-  { permId: 22, name: '邮件删除', permKey: 'all-email:delete', pid: 20, type: 2, sort: 2 },
-  { permId: 23, name: '权限管理', permKey: null, pid: 0, type: 1, sort: 7 },
-  { permId: 24, name: '角色查看', permKey: 'role:query', pid: 23, type: 2, sort: 1 },
-  { permId: 25, name: '角色添加', permKey: 'role:add', pid: 23, type: 2, sort: 2 },
-  { permId: 26, name: '角色修改', permKey: 'role:set', pid: 23, type: 2, sort: 3 },
-  { permId: 27, name: '角色删除', permKey: 'role:delete', pid: 23, type: 2, sort: 4 },
-  { permId: 28, name: '系统设置', permKey: null, pid: 0, type: 1, sort: 8 },
-  { permId: 29, name: '设置查看', permKey: 'setting:query', pid: 28, type: 2, sort: 1 },
-  { permId: 30, name: '设置修改', permKey: 'setting:set', pid: 28, type: 2, sort: 2 },
-  { permId: 31, name: '注册码', permKey: null, pid: 0, type: 1, sort: 9 },
-  { permId: 32, name: '注册码查看', permKey: 'reg-key:query', pid: 31, type: 2, sort: 1 },
-  { permId: 33, name: '注册码添加', permKey: 'reg-key:add', pid: 31, type: 2, sort: 2 },
-  { permId: 34, name: '注册码删除', permKey: 'reg-key:delete', pid: 31, type: 2, sort: 3 }
+  { permId: 1, name: 'Emails', permKey: null, pid: 0, type: 1, sort: 1 },
+  { permId: 2, name: 'Send email', permKey: 'email:send', pid: 1, type: 2, sort: 1 },
+  { permId: 3, name: 'Delete email', permKey: 'email:delete', pid: 1, type: 2, sort: 2 },
+  { permId: 4, name: 'Email address', permKey: null, pid: 0, type: 1, sort: 2 },
+  { permId: 5, name: 'View email', permKey: 'account:query', pid: 4, type: 2, sort: 1 },
+  { permId: 6, name: 'Add email', permKey: 'account:add', pid: 4, type: 2, sort: 2 },
+  { permId: 7, name: 'Delete email', permKey: 'account:delete', pid: 4, type: 2, sort: 3 },
+  { permId: 8, name: 'Settings', permKey: null, pid: 0, type: 1, sort: 3 },
+  { permId: 9, name: 'Delete user', permKey: 'my:delete', pid: 8, type: 2, sort: 1 },
+  { permId: 10, name: 'Dashboard', permKey: null, pid: 0, type: 1, sort: 4 },
+  { permId: 11, name: 'View Data', permKey: 'analysis:query', pid: 10, type: 2, sort: 1 },
+  { permId: 12, name: 'All users', permKey: null, pid: 0, type: 1, sort: 5 },
+  { permId: 13, name: 'View user', permKey: 'user:query', pid: 12, type: 2, sort: 1 },
+  { permId: 14, name: 'Add user', permKey: 'user:add', pid: 12, type: 2, sort: 2 },
+  { permId: 15, name: 'Change password', permKey: 'user:set-pwd', pid: 12, type: 2, sort: 3 },
+  { permId: 16, name: 'Change status', permKey: 'user:set-status', pid: 12, type: 2, sort: 4 },
+  { permId: 17, name: 'Change role', permKey: 'user:set-type', pid: 12, type: 2, sort: 5 },
+  { permId: 18, name: 'Delete user', permKey: 'user:delete', pid: 12, type: 2, sort: 6 },
+  { permId: 19, name: 'Reset Send Count', permKey: 'user:reset-send', pid: 12, type: 2, sort: 7 },
+  { permId: 20, name: 'All mail', permKey: null, pid: 0, type: 1, sort: 6 },
+  { permId: 21, name: 'View email', permKey: 'all-email:query', pid: 20, type: 2, sort: 1 },
+  { permId: 22, name: 'Delete email', permKey: 'all-email:delete', pid: 20, type: 2, sort: 2 },
+  { permId: 23, name: 'Role', permKey: null, pid: 0, type: 1, sort: 7 },
+  { permId: 24, name: 'View Role', permKey: 'role:query', pid: 23, type: 2, sort: 1 },
+  { permId: 25, name: 'Add Role', permKey: 'role:add', pid: 23, type: 2, sort: 2 },
+  { permId: 26, name: 'Change Role', permKey: 'role:set', pid: 23, type: 2, sort: 3 },
+  { permId: 27, name: 'Delete Role', permKey: 'role:delete', pid: 23, type: 2, sort: 4 },
+  { permId: 28, name: 'System Settings', permKey: null, pid: 0, type: 1, sort: 8 },
+  { permId: 29, name: 'View Settings', permKey: 'setting:query', pid: 28, type: 2, sort: 1 },
+  { permId: 30, name: 'Change Settings', permKey: 'setting:set', pid: 28, type: 2, sort: 2 },
+  { permId: 31, name: 'Invite Code', permKey: null, pid: 0, type: 1, sort: 9 },
+  { permId: 32, name: 'View Code', permKey: 'reg-key:query', pid: 31, type: 2, sort: 1 },
+  { permId: 33, name: 'Add Code', permKey: 'reg-key:add', pid: 31, type: 2, sort: 2 },
+  { permId: 34, name: 'Delete Code', permKey: 'reg-key:delete', pid: 31, type: 2, sort: 3 }
 ] as const
 
 const ensureSeeded = Effect.fn('setting.ensureSeeded')(function* () {
@@ -67,12 +67,12 @@ const ensureSeeded = Effect.fn('setting.ensureSeeded')(function* () {
     })
   }
 
-  const existingRole = yield* Effect.tryPromise({
+  let roleRow = yield* Effect.tryPromise({
     try: () => db.select().from(role).get(),
     catch: (e) => new DatabaseError({ message: String(e), retryable: false })
   })
-  if (!existingRole) {
-    const inserted = yield* Effect.tryPromise({
+  if (!roleRow) {
+    roleRow = yield* Effect.tryPromise({
       try: () =>
         db
           .insert(role)
@@ -81,18 +81,27 @@ const ensureSeeded = Effect.fn('setting.ensureSeeded')(function* () {
           .get(),
       catch: (e) => new DatabaseError({ message: String(e), retryable: false })
     })
-    for (const p of DEFAULT_PERMS) {
-      yield* Effect.tryPromise({
-        try: () => db.insert(perm).values({ ...p }).onConflictDoNothing().run(),
-        catch: (e) => new DatabaseError({ message: String(e), retryable: false })
-      })
-    }
-    for (const permId of [2, 3, 5, 6, 7, 9]) {
-      yield* Effect.tryPromise({
-        try: () => db.insert(rolePerm).values({ roleId: inserted.roleId, permId }).run(),
-        catch: (e) => new DatabaseError({ message: String(e), retryable: false })
-      })
-    }
+  }
+
+  for (const p of DEFAULT_PERMS) {
+    yield* Effect.tryPromise({
+      try: () => db.insert(perm).values({ ...p }).onConflictDoNothing().run(),
+      catch: (e) => new DatabaseError({ message: String(e), retryable: false })
+    })
+  }
+
+  // Idempotent: seed files or older databases may already have the role but no role_perm rows.
+  const existingRolePerms = yield* Effect.tryPromise({
+    try: () => db.select().from(rolePerm).where(eq(rolePerm.roleId, roleRow.roleId)).all(),
+    catch: (e) => new DatabaseError({ message: String(e), retryable: false })
+  })
+  const existingPermIds = new Set(existingRolePerms.map((rp) => rp.permId))
+  for (const permId of [2, 3, 5, 6, 7, 9]) {
+    if (existingPermIds.has(permId)) continue
+    yield* Effect.tryPromise({
+      try: () => db.insert(rolePerm).values({ roleId: roleRow.roleId, permId }).run(),
+      catch: (e) => new DatabaseError({ message: String(e), retryable: false })
+    })
   }
 
   if (config.adminEmail && config.adminPassword) {
