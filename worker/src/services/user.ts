@@ -251,10 +251,13 @@ export const userService = {
     const accMap = new Map(accountCounts.map((r) => [r.userId, r.count]))
     const sendMap = new Map(sendCounts.map((r) => [r.userId, r.count]))
     const recvMap = new Map(receiveCounts.map((r) => [r.userId, r.count]))
+    const roles = yield* roleService.selectUse()
+    const roleMap = new Map(roles.map((r) => [r.roleId, r]))
 
     return {
       list: list.map((u) => ({
         ...u,
+        role: roleMap.get(u.type) ?? null,
         accountCount: accMap.get(u.userId) ?? 0,
         sendEmailCount: sendMap.get(u.userId) ?? 0,
         receiveEmailCount: recvMap.get(u.userId) ?? 0
