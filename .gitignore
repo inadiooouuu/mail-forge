@@ -24,6 +24,7 @@ dist
 mail-vue/node_modules
 mail-vue/dist
 .wrangler
+wrangler.jsonc
 .venv
 git-tools.js
 /
@@ -32,3 +33,4 @@ mail-vue/
 mail-worker/
 .github/
 doc/
+.agents/

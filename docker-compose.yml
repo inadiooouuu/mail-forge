@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mail-forge-postgres
+    environment:
+      POSTGRES_USER: mailforge
+      POSTGRES_PASSWORD: mailforge
+      POSTGRES_DB: mailforge
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_kv_data:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mailforge -d mailforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pg_kv_data:

@@ -1,0 +1,14 @@
+{
+  "name": "mail-forge",
+  "private": true,
+  "scripts": {
+    "dev:worker": "worker/node_modules/.bin/wrangler dev",
+    "dev:fe": "pnpm --dir mail-react dev",
+    "build:fe": "pnpm --dir mail-react build",
+    "db:migrate": "worker/node_modules/.bin/wrangler d1 migrations apply cloud-mail --local",
+    "db:seed:pg": "docker compose exec -T postgres psql -U mailforge -d mailforge -f - < docker/postgres/init.sql && docker compose exec -T postgres psql -U mailforge -d mailforge -f - < docker/postgres/seed.sql",
+    "db:seed:mail": "node worker/scripts/seed-mail.mjs",
+    "deploy": "worker/node_modules/.bin/wrangler deploy",
+    "typecheck": "pnpm --dir worker typecheck && pnpm --dir mail-react exec tsc --noEmit"
+  }
+}

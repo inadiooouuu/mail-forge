@@ -1,0 +1,80 @@
+{
+	"$schema": "./worker/node_modules/wrangler/config-schema.json",
+	"name": "cloud-mail",
+	"main": "worker/src/index.ts",
+	"compatibility_date": "2025-06-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"keep_vars": true,
+	"observability": {
+		"enabled": true
+	},
+	"assets": {
+		"binding": "assets",
+		"directory": "mail-react/dist",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*",
+			"/oss/*",
+			"/static/*",
+			"/attachments/*",
+			"/proxy",
+			"/realtime"
+		]
+	},
+	"build": {
+		"command": "pnpm --dir mail-react build"
+	},
+	// "d1_databases": [
+	// 	{
+	// 		"binding": "db",
+	// 		"database_name": "cloud-mail",
+	// 		"database_id": "YOUR_D1_DATABASE_ID",
+	// 		"migrations_dir": "worker/drizzle"
+	// 	}
+	// ],
+	// "kv_namespaces": [
+	// 	{
+	// 		"binding": "kv",
+	// 		"id": "YOUR_KV_NAMESPACE_ID"
+	// 	}
+	// ],
+	// "r2_buckets": [
+	// 	{
+	// 		"binding": "r2",
+	// 		"bucket_name": "YOUR_R2_BUCKET_NAME"
+	// 	}
+	// ],
+	"ai": {
+		"binding": "ai"
+	},
+	"send_email": [
+		{
+			"name": "forward"
+		}
+	],
+	"triggers": {
+		"crons": ["0 * * * *"]
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "ws",
+				"class_name": "MailHub"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["MailHub"]
+		}
+	],
+	"vars": {
+		"admin": "admin@example.com",
+		"domain": ["example.com"],
+		"jwt_secret": "change-me-in-production",
+		"DB_DRIVER": "d1"
+		// "DB_DRIVER": "postgres",
+		// "DATABASE_URL": "postgres://mailforge:mailforge@127.0.0.1:5433/mailforge"
+	}
+}
