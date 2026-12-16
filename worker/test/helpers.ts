@@ -18,6 +18,8 @@ export function makeMockConfig(overrides: Partial<AppConfigShape> = {}): AppConf
     analysisCache: false,
     ormLog: false,
     projectLink: true,
+    dbDriver: 'd1',
+    databaseUrl: undefined,
     env: {
       db: {} as D1Database,
       kv: {} as KVNamespace,

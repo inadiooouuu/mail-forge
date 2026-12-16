@@ -6,12 +6,13 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev": "wrangler dev --config ../wrangler.jsonc",
+    "deploy": "wrangler deploy --config ../wrangler.jsonc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "wrangler d1 migrations apply cloud-mail --local"
+    "db:migrate": "wrangler d1 migrations apply cloud-mail --local --config ../wrangler.jsonc",
+    "db:seed:mail": "node scripts/seed-mail.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1095.0",
@@ -22,6 +23,7 @@
     "hono": "^4.13.18",
     "i18next": "^26.3.4",
     "linkedom": "^0.18.10",
+    "pg": "^8.23.1",
     "postal-mime": "^4.2.1",
     "resend": "^6.4.1",
     "ua-parser-js": "^2.0.10",
@@ -30,6 +32,8 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250604.0",
     "@effect/vitest": "^4.0.0-rc.118",
+    "@faker-js/faker": "^10.6.0",
+    "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "typescript": "^5.8.0",
     "vitest": "^3.1.0",

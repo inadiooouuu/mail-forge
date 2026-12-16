@@ -1,5 +1,6 @@
 import { constant } from '../const/constant'
 import { KvConst } from '../const/kv-const'
+import { readKvJson } from '../core/kv'
 import type { AuthSession, Bindings } from '../types'
 import { verifyJwt } from '../utils/crypto'
 import { ALL_EMAIL_HUB } from './notify'
@@ -35,7 +36,7 @@ export async function handleWsUpgrade(request: Request, env: Bindings): Promise<
     return rejectUnauthorized()
   }
 
-  const authInfo = await env.kv.get<AuthSession>(KvConst.AUTH_INFO + payload.userId, 'json')
+  const authInfo = await readKvJson<AuthSession>(env, KvConst.AUTH_INFO + payload.userId)
   if (!authInfo || !authInfo.tokens.includes(payload.token)) {
     return rejectUnauthorized()
   }

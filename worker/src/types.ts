@@ -39,8 +39,10 @@ export interface MailHubStub extends DurableObjectStub {
 }
 
 export type Bindings = {
-  db: D1Database
-  kv: KVNamespace
+  db?: D1Database
+  DB_DRIVER?: 'd1' | 'postgres'
+  DATABASE_URL?: string
+  kv?: KVNamespace
   r2?: R2Bucket
   email?: SendEmail
   forward?: SendEmail

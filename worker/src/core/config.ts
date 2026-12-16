@@ -10,6 +10,8 @@ export interface AppConfigShape {
   readonly analysisCache: boolean
   readonly ormLog: boolean
   readonly projectLink: boolean
+  readonly dbDriver: 'd1' | 'postgres'
+  readonly databaseUrl: string | undefined
   readonly env: Bindings
 }
 
@@ -35,6 +37,8 @@ export class AppConfig extends Context.Service<AppConfig, AppConfigShape>()('mai
       analysisCache: env.analysis_cache === true || env.analysis_cache === 'true',
       ormLog: env.orm_log === true || env.orm_log === 'true',
       projectLink: env.project_link !== false && env.project_link !== 'false',
+      dbDriver: env.DB_DRIVER === 'postgres' || (!env.db && Boolean(env.DATABASE_URL)) ? 'postgres' : 'd1',
+      databaseUrl: env.DATABASE_URL,
       env
     }
   }
