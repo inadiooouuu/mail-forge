@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gt, inArray, lt, lte, ne, or, sql } from 'dr
 import dayjs from 'dayjs'
 import { parseHTML } from 'linkedom'
 import { constant } from '../const/constant'
-import { emailConst, isDel, settingConst } from '../const/entity-const'
+import { emailConst, isDel, settingConst, userConst } from '../const/entity-const'
 import { KvConst } from '../const/kv-const'
 import { AppConfig } from '../core/config'
 import { Database } from '../core/database'
@@ -18,6 +18,7 @@ import { attachmentService } from './attachment'
 import { roleService } from './role'
 import { settingService } from './setting'
 import { userService } from './user'
+import { notifyNewEmail } from '../websocket/notify'
 
 const emailListColumns = {
   emailId: email.emailId,
@@ -49,6 +50,45 @@ const emailListColumns = {
 
 function toListText(item: { text?: string | null; content?: string | null }): string {
   return item.text || emailUtils.htmlToListText(item.content || '')
+}
+
+export function normalizeAddressList(list: ReadonlyArray<string> | undefined): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of list ?? []) {
+    const address = item.trim()
+    if (!address) continue
+    const key = address.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(address)
+  }
+  return out
+}
+
+export function splitRecipients(
+  params: {
+    receiveEmail: ReadonlyArray<string>
+    ccEmail?: ReadonlyArray<string> | undefined
+    bccEmail?: ReadonlyArray<string> | undefined
+  },
+  domains: ReadonlyArray<string>
+) {
+  const normalizedDomains = domains.map((d) => d.toLowerCase())
+  const isInternal = (address: string) =>
+    normalizedDomains.includes(emailUtils.getDomain(address).toLowerCase())
+  const to = normalizeAddressList(params.receiveEmail)
+  const cc = normalizeAddressList(params.ccEmail)
+  const bcc = normalizeAddressList(params.bccEmail)
+  return {
+    to,
+    cc,
+    bcc,
+    internal: normalizeAddressList([...to, ...cc, ...bcc]).filter(isInternal),
+    externalTo: to.filter((a) => !isInternal(a)),
+    externalCc: cc.filter((a) => !isInternal(a)),
+    externalBcc: bcc.filter((a) => !isInternal(a))
+  }
 }
 
 export const emailService = {
@@ -263,53 +303,114 @@ export const emailService = {
 
     const isAdmin = userRow.email === config.adminEmail
     const roleRow = isAdmin ? constant.ADMIN_ROLE : yield* roleService.selectById(userRow.type)
-    const deliveredCount =
-      params.receiveEmail.length + (params.ccEmail?.length ?? 0) + (params.bccEmail?.length ?? 0)
 
+    const { to, cc, bcc, internal, externalTo, externalCc, externalBcc } = splitRecipients(
+      params,
+      config.domains
+    )
+    if (to.length === 0) return yield* new ValidationError({ message: t('emptyEmail') })
+    const externalCount = externalTo.length + externalCc.length + externalBcc.length
+
+    const deliveredCount = to.length + cc.length + bcc.length
     if (!isAdmin && roleRow && roleRow.sendCount && Number(userRow.sendCount) + deliveredCount > roleRow.sendCount) {
       return yield* new ForbiddenError({ message: t('sendLimit') })
     }
 
-    const domain = emailUtils.getDomain(accountRow.email)
+    type InternalRecipient = {
+      address: string
+      accountRow: { accountId: number; userId: number; email: string } | null
+      status: number
+      message: string
+    }
+    const internalRecipients: InternalRecipient[] = []
+    for (const address of normalizeAddressList(internal)) {
+      let acc = yield* accountService.selectByEmailIncludeDel(address)
+      if (!acc) {
+        const base = emailUtils.getBaseEmail(address)
+        if (base && base.toLowerCase() !== address.toLowerCase()) {
+          acc = yield* accountService.selectByEmailIncludeDel(base)
+        }
+      }
+      let status: number = emailConst.status.NOONE
+      let message = ''
+      if (acc) {
+        status = emailConst.status.RECEIVE
+        const owner = yield* userService.selectByIdIncludeDel(acc.userId)
+        if (owner && owner.status === userConst.status.BAN) {
+          status = emailConst.status.BOUNCED
+          message = `Recipient is banned: <${address}>`
+        } else if (owner && owner.email !== config.adminEmail) {
+          const recipientRole = yield* roleService.selectByUserId(acc.userId)
+          if (recipientRole && !roleService.hasAvailDomainPerm(recipientRole.availDomain, address)) {
+            status = emailConst.status.BOUNCED
+            message = `The recipient <${address}> is not authorized to use this domain.`
+          } else if (recipientRole && roleService.isBanEmail(recipientRole.banEmail, accountRow.email)) {
+            status = emailConst.status.BOUNCED
+            message = `The recipient <${address}> is disabled from receiving emails.`
+          }
+        }
+      } else if (s.noRecipient === settingConst.noRecipient.CLOSE) {
+        status = emailConst.status.BOUNCED
+        message = `Recipient not found: <${address}>`
+      }
+      internalRecipients.push({
+        address,
+        accountRow: acc ? { accountId: acc.accountId, userId: acc.userId, email: acc.email } : null,
+        status,
+        message
+      })
+    }
+
+    const domain = emailUtils.getDomain(accountRow.email).toLowerCase()
     const resendToken = s.resendTokens[domain]
     const useCloudflareEmail = Boolean(config.env.email) && !resendToken
 
-    if (!useCloudflareEmail && !resendToken) {
-      return yield* new ValidationError({ message: t('noResendToken') || 'No mail provider configured' })
+    if (externalCount > 0 && !useCloudflareEmail && !resendToken) {
+      return yield* new ValidationError({ message: t('noSendProvider') || 'Email sending service is not configured' })
     }
 
     let providerId = ''
-    if (useCloudflareEmail) {
-      const res = yield* mailer.sendViaCloudflare({
-        from: { email: accountRow.email, name: params.name || accountRow.name },
-        to: params.receiveEmail,
-        ...(params.ccEmail?.length ? { cc: params.ccEmail } : {}),
-        ...(params.bccEmail?.length ? { bcc: params.bccEmail } : {}),
-        subject: params.subject,
-        ...(params.text ? { text: params.text } : {}),
-        ...(params.html ? { html: params.html } : {}),
-        ...(params.sendType === 'reply' && params.messageId
-          ? { headers: { 'in-reply-to': params.messageId, references: params.messageId } }
-          : {})
-      })
-      providerId = res.id
-    } else {
-      const fromName = params.name || accountRow.name
-      const res = yield* mailer.sendViaResend(resendToken!, {
-        from: fromName ? `${fromName} <${accountRow.email}>` : accountRow.email,
-        to: [...params.receiveEmail],
-        ...(params.ccEmail?.length ? { cc: [...params.ccEmail] } : {}),
-        ...(params.bccEmail?.length ? { bcc: [...params.bccEmail] } : {}),
-        subject: params.subject,
-        text: params.text || '',
-        html: params.html || ''
-      })
-      providerId = res.id
+    if (externalCount > 0) {
+      if (useCloudflareEmail) {
+        const res = yield* mailer.sendViaCloudflare({
+          from: { email: accountRow.email, name: params.name || accountRow.name },
+          to: externalTo,
+          ...(externalCc.length ? { cc: externalCc } : {}),
+          ...(externalBcc.length ? { bcc: externalBcc } : {}),
+          subject: params.subject,
+          ...(params.text ? { text: params.text } : {}),
+          ...(params.html ? { html: params.html } : {}),
+          ...(params.sendType === 'reply' && params.messageId
+            ? { headers: { 'in-reply-to': params.messageId, references: params.messageId } }
+            : {})
+        })
+        providerId = res.id
+      } else {
+        const fromName = params.name || accountRow.name
+        const res = yield* mailer.sendViaResend(resendToken!, {
+          from: fromName ? `${fromName} <${accountRow.email}>` : accountRow.email,
+          to: [...externalTo],
+          ...(externalCc.length ? { cc: [...externalCc] } : {}),
+          ...(externalBcc.length ? { bcc: [...externalBcc] } : {}),
+          subject: params.subject,
+          text: params.text || '',
+          html: params.html || ''
+        })
+        providerId = res.id
+      }
     }
 
-    if (!isAdmin && roleRow && roleRow.sendCount) {
-      yield* userService.incrUserSendCount(deliveredCount, userId)
-    }
+    const bounced = internalRecipients.find((r) => r.status === emailConst.status.BOUNCED)
+    const senderStatus =
+      externalCount === 0
+        ? bounced
+          ? emailConst.status.BOUNCED
+          : emailConst.status.DELIVERED
+        : bounced
+          ? emailConst.status.BOUNCED
+          : useCloudflareEmail
+            ? emailConst.status.DELIVERED
+            : emailConst.status.SENT
 
     const inserted = yield* db.runWrite(
       db.db
@@ -317,17 +418,19 @@ export const emailService = {
         .values({
           sendEmail: accountRow.email,
           name: params.name || accountRow.name,
+          senderEmail: accountRow.email,
           subject: params.subject,
           text: params.text ?? '',
           content: params.html ?? '',
           accountId: accountRow.accountId,
           userId,
-          status: useCloudflareEmail ? emailConst.status.DELIVERED : emailConst.status.SENT,
+          status: senderStatus,
           type: emailConst.type.SEND,
-          resendEmailId: providerId,
-          recipient: JSON.stringify(params.receiveEmail.map((address) => ({ address, name: '' }))),
-          cc: JSON.stringify((params.ccEmail ?? []).map((address) => ({ address, name: '' }))),
-          bcc: JSON.stringify((params.bccEmail ?? []).map((address) => ({ address, name: '' }))),
+          resendEmailId: providerId || null,
+          recipient: JSON.stringify(to.map((address) => ({ address, name: '' }))),
+          cc: JSON.stringify(cc.map((address) => ({ address, name: '' }))),
+          bcc: JSON.stringify(bcc.map((address) => ({ address, name: '' }))),
+          message: bounced?.message ?? '',
           ...(params.sendType === 'reply' && params.messageId
             ? { inReplyTo: params.messageId, relation: params.messageId }
             : {})
@@ -336,6 +439,49 @@ export const emailService = {
         .get()
     )
 
+    for (const recipient of internalRecipients) {
+      if (recipient.status === emailConst.status.BOUNCED) continue
+      const row = yield* db.runWrite(
+        db.db
+          .insert(email)
+          .values({
+            sendEmail: accountRow.email,
+            name: params.name || accountRow.name,
+            senderEmail: accountRow.email,
+            accountId: recipient.accountRow?.accountId ?? 0,
+            userId: recipient.accountRow?.userId ?? 0,
+            subject: params.subject,
+            text: params.text ?? '',
+            content: params.html ?? '',
+            cc: JSON.stringify(cc.map((address) => ({ address, name: '' }))),
+            bcc: '[]',
+            recipient: JSON.stringify(to.map((address) => ({ address, name: '' }))),
+            toEmail: recipient.address,
+            toName: emailUtils.getName(recipient.address),
+            type: emailConst.type.RECEIVE,
+            status: recipient.status,
+            message: recipient.message,
+            unread: emailConst.unread.UNREAD,
+            ...(params.sendType === 'reply' && params.messageId
+              ? { inReplyTo: params.messageId, relation: params.messageId }
+              : {})
+          })
+          .returning()
+          .get()
+      )
+      yield* Effect.promise(() =>
+        notifyNewEmail(config.env, recipient.accountRow?.userId, {
+          type: 'email',
+          emailId: row.emailId,
+          accountId: row.accountId,
+          userId: row.userId
+        })
+      )
+    }
+
+    if (!isAdmin && roleRow && roleRow.sendCount) {
+      yield* userService.incrUserSendCount(deliveredCount, userId)
+    }
     const dateStr = dayjs().format('YYYY-MM-DD')
     const curOpt = yield* kv.getText(KvConst.SEND_DAY_COUNT + dateStr)
     const nextTotal = (Option.isSome(curOpt) ? Number(curOpt.value) || 0 : 0) + deliveredCount
