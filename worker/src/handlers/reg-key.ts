@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import type { AppError } from '../core/errors'
 import { decodeBody, ok } from '../core/http'
 import type { AppServices } from '../core/runtime'
-import { getAuthUser } from '../middleware/auth'
+import { getSessionUser } from '../middleware/auth'
 import { addRegKeySchema } from '../schemas'
 import { regKeyService } from '../services/reg-key'
 import { readJson } from './base'
@@ -11,7 +11,7 @@ import { readJson } from './base'
 export const regKeyHandlers = {
   add: (c: Context): Effect.Effect<Response, AppError, AppServices> =>
     Effect.gen(function* () {
-      const user = getAuthUser(c)
+      const user = getSessionUser(c)
       const body = yield* readJson(c)
       const data = yield* decodeBody(addRegKeySchema, body)
       const created = yield* regKeyService.add(data, user.userId)

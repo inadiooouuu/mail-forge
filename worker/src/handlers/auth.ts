@@ -4,7 +4,7 @@ import { constant } from '../const/constant'
 import type { AppError } from '../core/errors'
 import { decodeBody, ok } from '../core/http'
 import type { AppServices } from '../core/runtime'
-import { getAuthUser } from '../middleware/auth'
+import { getSessionUser } from '../middleware/auth'
 import { loginSchema, oauthBindSchema, oauthLoginSchema, registerSchema } from '../schemas'
 import { authService } from '../services/auth'
 import { oauthService } from '../services/oauth'
@@ -35,7 +35,7 @@ export const authHandlers = {
 
   logout: (c: Context): Effect.Effect<Response, AppError, AppServices> =>
     Effect.gen(function* () {
-      const user = getAuthUser(c)
+      const user = getSessionUser(c)
       yield* authService.logout(user.userId, c.req.header(constant.TOKEN_HEADER))
       return ok(c)
     }),

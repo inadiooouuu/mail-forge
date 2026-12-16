@@ -1,5 +1,6 @@
 export const constant = {
   TOKEN_HEADER: 'Authorization',
+  VIEW_AS_HEADER: 'X-View-As-User-Id',
   JWT_UID: 'user_id:',
   JWT_TOKEN: 'token:',
   TOKEN_EXPIRE: 60 * 60 * 24 * 30,

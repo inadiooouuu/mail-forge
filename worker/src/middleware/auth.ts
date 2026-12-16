@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 import { constant } from '../const/constant'
 import { KvConst } from '../const/kv-const'
 import { AppConfig } from '../core/config'
-import { ForbiddenError, UnauthorizedError } from '../core/errors'
+import { ForbiddenError, NotFoundError, UnauthorizedError } from '../core/errors'
 import { runForResult } from '../core/http'
 import { setLanguage, t } from '../core/i18n'
 import { KvStore } from '../core/kv'
@@ -132,6 +132,21 @@ export async function authMiddleware(c: Context, next: Next): Promise<Response |
         }
       }
 
+      // View as user: an admin (or `user:query` holder) may read another user's data by sending this header.
+      // `user` stays the real session user for identity/permission/account actions;
+      // `actingUser` drives mailbox and email data handlers.
+      let actingUser: AuthUser = authInfo.user
+      const viewAsId = Number(c.req.header(constant.VIEW_AS_HEADER)) || 0
+      if (viewAsId > 0 && viewAsId !== authInfo.user.userId) {
+        const keys = yield* roleService.userPermKeys(authInfo.user.userId)
+        if (authInfo.user.email !== config.adminEmail && !keys.includes('user:query')) {
+          return yield* new ForbiddenError({ message: t('unauthorized') })
+        }
+        const target = yield* userService.selectById(viewAsId)
+        if (!target) return yield* new NotFoundError({ message: t('notExistUser') })
+        actingUser = { userId: target.userId, email: target.email, type: target.type }
+      }
+
       const refreshDay = dayjs(authInfo.refreshTime).startOf('day')
       if (!dayjs().startOf('day').isSame(refreshDay)) {
         const updated: AuthSession = { ...authInfo, refreshTime: dayjs().toISOString() }
@@ -141,13 +156,15 @@ export async function authMiddleware(c: Context, next: Next): Promise<Response |
         })
       }
 
-      return authInfo.user
+      return { actingUser, sessionUser: authInfo.user }
     })
   )
 
   if (!res.ok) return res.response
-  c.set('user', res.value)
+  c.set('user', res.value.actingUser)
+  c.set('sessionUser', res.value.sessionUser)
   return next()
 }
 
 export const getAuthUser = (c: Context): AuthUser => c.get('user') as AuthUser
+export const getSessionUser = (c: Context): AuthUser => c.get('sessionUser') as AuthUser

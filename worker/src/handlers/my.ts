@@ -5,7 +5,7 @@ import { AppConfig } from '../core/config'
 import type { AppError } from '../core/errors'
 import { decodeBody, ok } from '../core/http'
 import type { AppServices } from '../core/runtime'
-import { getAuthUser } from '../middleware/auth'
+import { getSessionUser } from '../middleware/auth'
 import { resetPasswordSchema } from '../schemas'
 import { userService } from '../services/user'
 import { verifyJwt } from '../utils/crypto'
@@ -14,14 +14,14 @@ import { readJson } from './base'
 export const myHandlers = {
   loginUserInfo: (c: Context): Effect.Effect<Response, AppError, AppServices> =>
     Effect.gen(function* () {
-      const user = getAuthUser(c)
+      const user = getSessionUser(c)
       const info = yield* userService.loginUserInfo(user.userId)
       return ok(c, info)
     }),
 
   resetPassword: (c: Context): Effect.Effect<Response, AppError, AppServices> =>
     Effect.gen(function* () {
-      const user = getAuthUser(c)
+      const user = getSessionUser(c)
       const config = yield* AppConfig
       const body = yield* readJson(c)
       const data = yield* decodeBody(resetPasswordSchema, body)
@@ -35,7 +35,7 @@ export const myHandlers = {
 
   delete: (c: Context): Effect.Effect<Response, AppError, AppServices> =>
     Effect.gen(function* () {
-      const user = getAuthUser(c)
+      const user = getSessionUser(c)
       yield* userService.delete(user.userId)
       return ok(c)
     })
